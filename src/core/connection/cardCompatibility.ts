@@ -946,7 +946,6 @@ function readsEveryLineField(reads: CardReads, sharedCards: boolean): boolean {
   );
 }
 
-/** A card response or thread push with only the fields this view reads. */
 export function cardAnswerFor(
   channel: string,
   value: unknown,

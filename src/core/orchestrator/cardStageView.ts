@@ -99,7 +99,6 @@ export class CardStageView {
 
   private pendingRevision(shown: Card): Card["pendingRevision"] {
     const head = this.cards.get(shown.id);
-    // Re-emitting an identical card can hold the stage without making a new offer.
     if (!head?.offerId || !shown.offerId || head.offerId === shown.offerId) return;
     const hold = this.stage.of(head);
     if (!hold.shown || hold.forChecks || hold.forCritique || hold.forMerge) return;
