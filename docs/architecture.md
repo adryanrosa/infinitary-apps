@@ -1619,7 +1619,11 @@ Moved verbatim from `AGENTS.md` on 2026-09-24; `docs/README.md` lists this page.
   A frame body's height reaches the host asynchronously (frame ResizeObserver -> bridge message -> React state), so an e2e layout claim waits until the body fits its frame and reads every box it compares in ONE evaluate once they hold still, never several `boundingBox()` calls.
 - The account broker (rev-7, `docs/architecture.md` §16): provider sign-ins live in per-account stores owned by `AccountVault` (`src/core/pi/accountVault.ts`) - one 0700 dir per account, Infinitary never reads a token, removal cannot touch a sibling.
   Direct injection only (NO proxy): a crewmate's account → its binding through the `SessionBinder` - the account's own `ModelRuntime` on Pi, the account itself on Claude.
-  The first mate flagship is one account (Pi, or Claude since rev-9) rebindable ONLY at attachment points (app start, explicit pin, exhaustion ladder or matching sign-in recovery at idle) - never mid-turn; the real-Pi rebind contract test (`firstmateSession.rebind.contract.test.ts`) gates that path.
+  The first mate flagship is one account (Pi,
+  or Claude since rev-9) rebindable ONLY at attachment points (app start,
+  explicit pin,
+  exhaustion ladder or matching sign-in recovery at idle) - never mid-turn;
+  the real-Pi rebind contract test (`firstmateSession.rebind.contract.test.ts`) gates that path.
   Backend admission: `ControlProfile` and `admits` in `src/core/session/session.ts` - the seat preset needs native steer; followup-queue backends serve crewmates only, and each session repeats its factory's profile so the supervisor can decide per task.
 - Credential health (provider-agnostic, `docs/architecture.md` §16.4): `AccountBackend.health()` / `renew()` is the one owner of "keep every account healthy".
   `status()` is a projection of health.
