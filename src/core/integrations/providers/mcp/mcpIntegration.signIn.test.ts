@@ -235,7 +235,10 @@ describe("an MCP server that asks for a sign-in", () => {
         return result;
       });
     try {
-      expect((await list()).text).toBe(`Error: ${SIGNED_OUT}`);
+      expect(await list()).toMatchObject({
+        refused: "refused",
+        text: `Notes could not do that: ${SIGNED_OUT}`,
+      });
       expect(health()).toBe("needs_reauth");
       expect(server.renewalsAsked).toHaveLength(2);
     } finally {
