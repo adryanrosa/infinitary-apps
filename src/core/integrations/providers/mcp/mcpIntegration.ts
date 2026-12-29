@@ -602,9 +602,13 @@ export function mcpIntegration(
     try {
       return await listed(link.client);
     } catch (error) {
-      // A late refusal from a replaced link must not sign out its successor.
-      if (links.get(id) !== owner) throw error;
-      throw signedOutBy(id, error) ?? error;
+      // A relist for a header retry must not pass a stale 401 to the tool call's catch.
+      if (links.get(id) !== owner) throw new McpConnectError(m.integrationsMcpEditChanged());
+      const out = signedOutBy(id, error);
+      // Drop ownership before any older list can publish success. During startup
+      // stop waits for this very promise to settle, so it cannot be awaited here.
+      if (out) void stop(id);
+      throw out ?? error;
     }
   };
 
