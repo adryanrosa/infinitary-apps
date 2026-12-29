@@ -946,13 +946,18 @@ function readsEveryLineField(reads: CardReads, sharedCards: boolean): boolean {
   );
 }
 
-/** An answer or push on `channel` with each card line as this view reads it. */
-export function threadAnswerFor(
+/** A card response or thread push with only the fields this view reads. */
+export function cardAnswerFor(
   channel: string,
   value: unknown,
   reads: CardReads,
   sharedCards: boolean,
 ): unknown {
+  if (channel === "inf:cards:list") return legacyCardSnapshot(value, reads);
+  if (channel === "inf:cards:places" && value && typeof value === "object" && "rows" in value) {
+    const rows = legacyCardSnapshot(value.rows, reads);
+    return rows === value.rows ? value : { ...value, rows };
+  }
   if (!THREAD_CHANNELS.has(channel) || readsEveryLineField(reads, sharedCards)) return value;
   return threadLinesFor(value, {
     sharing: sharedCards,
@@ -982,7 +987,7 @@ export function cardPushFor(
     : spelled;
   if (!readsEveryLineField(reads, sharedCards) && THREAD_CHANNELS.has(entry.channel)) {
     const frame = JSON.parse(text);
-    const payload = threadAnswerFor(entry.channel, frame.payload, reads, sharedCards);
+    const payload = cardAnswerFor(entry.channel, frame.payload, reads, sharedCards);
     return JSON.stringify({
       ...frame,
       payload: reads.fileKinds ? payload : withoutFileKinds(payload),

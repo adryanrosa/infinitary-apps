@@ -20,12 +20,11 @@ import { whileAnswering } from "./answerNote";
 import { automationFor } from "./automationCompatibility";
 import { answerAbout } from "./callFrames";
 import {
+  cardAnswerFor,
   carriesFileKinds,
   decisionsFor,
-  legacyCardSnapshot,
   lookFor,
   pastCardFor,
-  threadAnswerFor,
   withoutFileKinds,
 } from "./cardCompatibility";
 import type { Client } from "./connectionState";
@@ -319,10 +318,7 @@ export async function answerRequest(
       pastCardFor(channel, looked, client.changes, client.cardReads.modelEffort),
       client.changes,
     );
-    const read =
-      channel === "inf:cards:list"
-        ? legacyCardSnapshot(value, client.cardReads)
-        : threadAnswerFor(channel, value, client.cardReads, client.sharedCards);
+    const read = cardAnswerFor(channel, value, client.cardReads, client.sharedCards);
     const kinds = phoneNamed(
       client,
       channel,

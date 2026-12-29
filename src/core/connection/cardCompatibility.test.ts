@@ -1,6 +1,7 @@
 import { cardFileSchema } from "@shared/cardFiles";
 import { type CardNote, noteText } from "@shared/cardNotes";
 import { cardNavigationParts } from "@shared/cardParts";
+import { cardPlacesSchema } from "@shared/cardPlace";
 import {
   type Card,
   type CardAnswer,
@@ -30,13 +31,13 @@ import { revisionLinks } from "../orchestrator/cardNavigation";
 import { revisionLine } from "../orchestrator/revisionLine";
 import {
   type CardReads,
+  cardAnswerFor,
   cardPushFor,
   legacyCardSnapshot,
   pastCardFor,
   SENT_FILES,
   SENT_PICTURES,
   THREAD_CHANNELS,
-  threadAnswerFor,
   threadLinesFor,
   withoutFileKinds,
 } from "./cardCompatibility";
@@ -974,7 +975,7 @@ describe("change link fact compatibility", () => {
         (messages: unknown[]) => [{ cardId: "revision-demo", messages }],
       ]) {
         const heard = (revisionSaid: boolean) =>
-          threadAnswerFor(channel, answer(saved), { ...reads, revisionSaid }, true);
+          cardAnswerFor(channel, answer(saved), { ...reads, revisionSaid }, true);
         expect(heard(false)).toEqual(answer(older));
         expect(heard(true)).toEqual(answer(saved));
       }
@@ -1198,7 +1199,7 @@ describe("what a card file's bytes said it is", () => {
   });
 });
 
-it("sends a pending revision only to windows that can read it, on lists and replayed pushes", () => {
+it("sends a pending revision only to windows that can read it, on lists, rows and pushes", () => {
   const shown = cardSchema.parse({
     id: "card-t1-checks",
     author: "crewmate",
@@ -1222,9 +1223,20 @@ it("sends a pending revision only to windows that can read it, on lists and repl
     const reads = cardReadsFor({ protocolVersion: "16.0.0", changes });
     const schema = changes.length ? cardSchema : cardSchema.omit({ pendingRevision: true });
     const pushed = JSON.parse(cardPushFor(entry, OWN_SPELLING, reads)).payload;
-    for (const cards of [legacyCardSnapshot([pending], reads), pushed]) {
-      expect(schema.array().parse(cards)).toEqual([changes.length ? pending : shown]);
+    const listed = cardAnswerFor("inf:cards:list", [pending], reads, true);
+    const expected = changes.length ? pending : shown;
+    for (const cards of [listed, pushed]) {
+      expect(schema.array().parse(cards)).toEqual([expected]);
     }
+    const other = { ...shown, id: "card-t2-checks" };
+    const place = { place: "inside", holder: "run", holderPlace: { place: "on_stack" } };
+    const places = [shown, other].map(({ id }) => ({ id, place }));
+    const rows = [pending, other];
+    const result = cardAnswerFor("inf:cards:places", { places, rows }, reads, true);
+    expect(cardPlacesSchema.extend({ rows: schema.array() }).parse(result)).toEqual({
+      places,
+      rows: [expected, other],
+    });
   }
 });
 

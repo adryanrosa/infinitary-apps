@@ -321,6 +321,7 @@ function endedView(card: Card): Card {
     awaiting: _awaiting,
     sentBackAt: _sentBackAt,
     changes: _changes,
+    pendingRevision: _pendingRevision,
     answerDone: _answerDone,
     requiredActions: _requiredActions,
     afterMerge: _afterMerge,

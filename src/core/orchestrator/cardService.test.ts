@@ -1340,6 +1340,22 @@ describe("CardService", () => {
     expect(snapshot()?.pendingRevision).toBeUndefined();
   });
 
+  it("clears the pending revision when a seen card is withdrawn mid-turn", () => {
+    const { tasks, make } = setup();
+    seedTask(tasks, { id: "t1", title: "Build it", status: "idle" });
+    const cards = make();
+    const author = { kind: "crewmate", taskId: "t1" } as const;
+    const id = cards.emitCrewmateCard("t1", decision, "m");
+    cards.closeOut(author, "idle");
+    cards.seen(id, cards.snapshot()[0]?.offerId as string);
+    cards.emitCrewmateCard("t1", { ...decision, id, title: "Take the right path?" }, "m");
+    expect(cards.ended.stack()[0]?.pendingRevision).toBe("crewmate");
+    cards.close(id, author, "Both paths are closed.");
+    const ended = cards.ended.stack()[0];
+    expect(ended).toMatchObject({ title: decision.title, ended: { by: "crewmate" }, actions: [] });
+    expect(ended?.pendingRevision).toBeUndefined();
+  });
+
   it("names the writer of a held revision rather than the card's original author", () => {
     const { tasks, make } = setup();
     seedTask(tasks, { id: "t1", title: "Build it", status: "idle" });
