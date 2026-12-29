@@ -598,6 +598,16 @@ export function mcpIntegration(
     return link;
   };
 
+  const listConnected = async (id: string, link: Link, owner: Promise<Link>) => {
+    try {
+      return await listed(link.client);
+    } catch (error) {
+      // A late refusal from a replaced link must not sign out its successor.
+      if (links.get(id) !== owner) throw error;
+      throw signedOutBy(id, error) ?? error;
+    }
+  };
+
   const linkOf = async (id: string): Promise<() => Link> => {
     const server = serverOf(id);
     // Held by the policy: refused with its words, and the row's health stays
@@ -622,7 +632,7 @@ export function mcpIntegration(
         try {
           link = await connect(server);
           currentLink(id, starting, link);
-          const lists = await listed(link.client);
+          const lists = await listConnected(id, link, starting);
           currentLink(id, starting, link);
           update(id, { ...takeLists(link, lists, serverOf(id)), health: "ok" });
           return link;
@@ -674,8 +684,8 @@ export function mcpIntegration(
 
   const refresh = async (id: string, link: Link) => {
     const active = links.get(id);
-    if ((await active) !== link || links.get(id) !== active) return;
-    const lists = await listed(link.client);
+    if (!active || (await active) !== link || links.get(id) !== active) return;
+    const lists = await listConnected(id, link, active);
     if (links.get(id) === active)
       update(id, { ...takeLists(link, lists, serverOf(id)), health: "ok" });
   };

@@ -174,6 +174,51 @@ describe("an MCP server that asks for a sign-in", () => {
     expect(world.row()?.health).toBe("ok");
   });
 
+  async function restartWithNotes(options: Parameters<typeof serveSignInNotes>[1]) {
+    const world = await signInWorld("modern", options);
+    await world.add();
+    allowIntegrationReads(world.service);
+    await world.service.dispose();
+    const { service, close } = serviceIn(world.root, world.secrets.restart());
+    opened.push({ service, close });
+    return {
+      server: world.standIn,
+      list: () => service.call(task, "Notes", "list_notes", {}, "To read the notes after restart."),
+      health: () => service.view().integrations.find((row) => row.id === "mcp-notes")?.health,
+    };
+  }
+
+  it("renews before the first request after restart and retries one refusal (#1192)", async () => {
+    const { server, list, health } = await restartWithNotes({ rotate: true });
+    let authenticated: boolean | undefined;
+    server.hold = (bearer) => {
+      if (authenticated === undefined) {
+        authenticated = bearer !== undefined && server.access.has(bearer);
+        server.expireAccess();
+      }
+      return false;
+    };
+    expect((await list()).text).toContain(SAMPLE_NOTES[0]);
+    expect(authenticated).toBe(true);
+    expect(server.renewalsAsked).toHaveLength(2);
+    expect(health()).toBe("ok");
+  });
+
+  it.each(["first list", "refresh"] as const)(
+    "asks for sign-in when the %s after restart refuses even the renewed key (#1192)",
+    async (when) => {
+      const options = { gate: "tools/list" as const, refuseKeys: false };
+      const { server, list, health } = await restartWithNotes(options);
+      if (when === "refresh") expect((await list()).text).toContain(SAMPLE_NOTES[0]);
+      options.refuseKeys = true;
+      expect(await list()).toMatchObject({ refused: "refused", text: `Error: ${SIGNED_OUT}` });
+      expect(health()).toBe("needs_reauth");
+      expect(server.renewalsAsked).toHaveLength(2);
+      expect((await list()).text).toBe(`Error: ${SIGNED_OUT}`);
+      expect(server.renewalsAsked).toHaveLength(2);
+    },
+  );
+
   it("turns signed out when the sign-in refuses its lasting key, and signs in again keeping its switches", async () => {
     const world = await signInWorld("modern");
     await world.add();
