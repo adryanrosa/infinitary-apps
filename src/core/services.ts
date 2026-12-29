@@ -9,6 +9,7 @@ import { BOARD_RECENT_MS } from "@shared/tasks";
 import { closeInterruptedSetups } from "./accounts/clientSetup";
 import { startHomeAccountCards } from "./accounts/homeAccountCards";
 import { startHomeAccountUpkeep } from "./accounts/homeAccountUpkeep";
+import { providerViewsOf } from "./accounts/providerViews";
 import { initAttachmentsDir } from "./attachments";
 import { afterDueTimers, recoverAtBoot, sweepAtBoot } from "./bootRecovery";
 import { startHomeBrowsers } from "./browser/homeBrowsers";
@@ -243,6 +244,7 @@ async function buildServices(
     newModels: boardNewModels,
   });
   const { vault, served, checkAccount, readStale, antigravity } = own;
+  const providerViews = () => providerViewsOf(vault, auth, [claudeBackend, antigravity.backend]);
   startTimings.mark("pi-accounts");
   await vault.warm();
   startTimings.mark("account-warm");
@@ -1260,6 +1262,7 @@ async function buildServices(
     secrets,
     sharing,
     auth,
+    providerViews,
     flagship,
     quota,
     antigravity,
@@ -1401,10 +1404,9 @@ async function buildServices(
     ticker,
   });
   // Before boot recovery: its cut-off sweep reads accounts through it.
-  const { providerViews, computerPort } = startHomeComputerPort({
+  const { computerPort } = startHomeComputerPort({
     own,
-    auth,
-    claudeBackend,
+    providerViews,
     forgeSignIns,
     homeQuota,
     settings,

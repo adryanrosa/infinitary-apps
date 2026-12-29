@@ -1648,6 +1648,12 @@ export class FirstmateSeat {
       const account = this.seatAccount();
       const access = account ? this.options.flagship?.accessOf(account) : undefined;
       const provider = this.signInProvider(account);
+      const addAccount =
+        account || !provider
+          ? undefined
+          : this.options
+              .providerViews?.()
+              .find((view) => view.id === provider && view.authTypes.length > 0)?.id;
       this.options.supervisor.cards.hostCards.addAuthDecisionCard(
         FIRSTMATE_SIGN_IN_CARD_ID,
         "firstmate",
@@ -1655,7 +1661,7 @@ export class FirstmateSeat {
         {
           account,
           access,
-          addAccount: !account && provider === "openai-codex" ? provider : undefined,
+          addAccount,
         },
       );
       return;

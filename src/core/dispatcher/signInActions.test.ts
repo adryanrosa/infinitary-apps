@@ -15,6 +15,7 @@ import {
   setupWithFlagship,
 } from "../../../tests/helpers/firstmateFlagship";
 import { fakeClockEachTest, tick } from "../../../tests/helpers/firstmateHarness";
+import { grok } from "../../../tests/helpers/levelPool";
 import { computerPortOf } from "../computers/computers";
 import type { CoreServices } from "../coreServices";
 import { DeviceSignIns } from "../devices/deviceSignIns";
@@ -295,15 +296,16 @@ function makeServices(
   return { services, homeCalls };
 }
 
-describe("first mate recovery after switching to Codex", () => {
+describe("first mate recovery after switching providers", () => {
   fakeClockEachTest();
   const limited = { ...MINI_ACCOUNT, id: "limited", useOn: ["project"] };
   const authError = "401 Unauthorized: invalid token";
 
-  async function switched(account?: AccountView) {
+  async function switched(account?: AccountView, model = CODEX_MODEL, available = true) {
     const t = setupWithFlagship({
       accounts: [claudeLogin(), limited, ...(account ? [account] : [])],
-      availableModels: [CLAUDE_MODEL, CODEX_MODEL],
+      availableModels: [CLAUDE_MODEL, model],
+      providerViews: () => [{ id: model.provider, authTypes: available ? ["oauth"] : [] }],
       claudeSeat: true,
       seatsNameTheirModel: true,
     });
@@ -312,10 +314,10 @@ describe("first mate recovery after switching to Codex", () => {
     t.sessions[0]?.emitTurnEnd("Hi");
     t.sessions[0]?.resolveNextPrompt();
     await tick();
-    await t.agent.applyModelSetting(CODEX_MODEL);
+    await t.agent.applyModelSetting(model);
     await tick();
-    const codex = t.sessions[1];
-    if (!codex) throw new Error("The model switch did not open Codex");
+    const session = t.sessions[1];
+    if (!session) throw new Error(`The model switch did not open ${model.provider}`);
     const { signIns } = makeDeviceSignIns([]);
     onTestFinished(() => signIns.dispose());
     const { services } = makeServices(signIns, t.accounts, t);
@@ -331,7 +333,7 @@ describe("first mate recovery after switching to Codex", () => {
     });
     return {
       ...t,
-      codex,
+      session,
       services,
       handlers,
       rows: () => t.inbox.allFor(FIRSTMATE_RECIPIENT),
@@ -339,25 +341,39 @@ describe("first mate recovery after switching to Codex", () => {
     };
   }
 
-  it("offers direct Codex sign-in and keeps settings when no account is bound", async () => {
-    const t = await switched();
-    await t.agent.converse("What needs my attention?");
-    t.codex.emitTurnFailed(authError);
-    t.codex.resolveNextPrompt();
+  it.each([CODEX_MODEL, grok])(
+    "offers direct sign-in to $provider and keeps settings without a bound account",
+    async (model) => {
+      const t = await switched(undefined, model);
+      await t.agent.converse("What needs my attention?");
+      t.session.emitTurnFailed(authError);
+      t.session.resolveNextPrompt();
+      await tick();
+      expect(t.authCard()?.actions).toMatchObject([
+        {
+          id: "sign-in",
+          default: true,
+          effect: { kind: "open", target: "subscriptions", addAccount: model.provider },
+        },
+        {
+          id: "open-settings",
+          variant: "secondary",
+          effect: { kind: "open", target: "subscriptions" },
+        },
+      ]);
+      expect(t.authCard()?.actions[1]?.effect).not.toHaveProperty("addAccount");
+    },
+  );
+
+  it("keeps only settings when the selected provider has no sign-in method", async () => {
+    const t = await switched(undefined, CODEX_MODEL, false);
+    await t.agent.converse("Show my open pull requests");
+    t.session.emitTurnFailed(authError);
+    t.session.resolveNextPrompt();
     await tick();
-    expect(t.authCard()?.actions).toMatchObject([
-      {
-        id: "sign-in",
-        default: true,
-        effect: { kind: "open", target: "subscriptions", addAccount: CODEX_MODEL.provider },
-      },
-      {
-        id: "open-settings",
-        variant: "secondary",
-        effect: { kind: "open", target: "subscriptions" },
-      },
+    expect(t.authCard()?.actions.map((action) => action.effect)).toEqual([
+      { kind: "open", target: "subscriptions" },
     ]);
-    expect(t.authCard()?.actions[1]?.effect).not.toHaveProperty("addAccount");
   });
 
   it.each(["sign-in", "add", "replace", "overlap"] as const)(
@@ -366,15 +382,15 @@ describe("first mate recovery after switching to Codex", () => {
       const previous = action === "replace" ? { ...MINI_ACCOUNT, id: "removed" } : MINI_ACCOUNT;
       const t = await switched(action === "add" ? undefined : previous);
       await t.agent.converse("Show my open pull requests");
-      t.codex.emitTurnFailed(authError);
+      t.session.emitTurnFailed(authError);
       const signIn = () => t.handlers["inf:accounts:sign-in"](MINI_ACCOUNT.id);
       if (action === "overlap") {
         await signIn();
         await tick();
-        expect(t.codex.dispose).not.toHaveBeenCalled();
+        expect(t.session.dispose).not.toHaveBeenCalled();
         expect(t.sessions).toHaveLength(2);
       }
-      t.codex.resolveNextPrompt();
+      t.session.resolveNextPrompt();
       await tick();
       const deadline = Date.now() + INBOX_GRACE_MS;
       if (action !== "overlap") {
@@ -436,8 +452,8 @@ describe("first mate recovery after switching to Codex", () => {
       t.setHeadroom(MINI_ACCOUNT.id, 10);
       t.setHeadroom(sibling.id, 90);
       await t.agent.converse("Summarize my open reviews");
-      t.codex.emitTurnFailed(authError);
-      t.codex.resolveNextPrompt();
+      t.session.emitTurnFailed(authError);
+      t.session.resolveNextPrompt();
       await tick();
       if (choice === "Auto") {
         t.settings.setFirstmateAccount(null);
@@ -465,8 +481,8 @@ describe("first mate recovery after switching to Codex", () => {
       const previous = { ...MINI_ACCOUNT, id: "removed" };
       const t = await switched(action === "replace" ? previous : undefined);
       await t.agent.converse("Review the latest build");
-      t.codex.emitTurnFailed(authError);
-      t.codex.resolveNextPrompt();
+      t.session.emitTurnFailed(authError);
+      t.session.resolveNextPrompt();
       await tick();
       const original = t.authCard();
       if (!original) throw new Error("Expected a sign-in card");
@@ -495,8 +511,8 @@ describe("first mate recovery after switching to Codex", () => {
   it("keeps an unrelated provider outage on its own timer", async () => {
     const t = await switched(MINI_ACCOUNT);
     await t.agent.converse("Review my changes");
-    t.codex.emitTurnFailed("Connection error.");
-    t.codex.resolveNextPrompt();
+    t.session.emitTurnFailed("Connection error.");
+    t.session.resolveNextPrompt();
     await tick();
     const held = t.rows();
     expect(held[0]?.failures).toBe(1);
@@ -509,8 +525,8 @@ describe("first mate recovery after switching to Codex", () => {
   it("releases a thrown auth preflight without advancing a different failed row", async () => {
     const t = await switched(MINI_ACCOUNT);
     await t.agent.converse("Check the build");
-    t.codex.emitTurnFailed("Connection error.");
-    t.codex.resolveNextPrompt();
+    t.session.emitTurnFailed("Connection error.");
+    t.session.resolveNextPrompt();
     await tick();
     const held = t.rows().find((row) => row.origin === "captain");
     expect(held?.failures).toBe(1);
@@ -522,7 +538,7 @@ describe("first mate recovery after switching to Codex", () => {
     );
     t.agent.pokeInbox();
     await tick();
-    t.codex.rejectNextPrompt("No API key found for openai-codex.\n\nUse /login to log in.");
+    t.session.rejectNextPrompt("No API key found for openai-codex.\n\nUse /login to log in.");
     await tick();
     expect(t.rows().find((row) => row.id === id)).toMatchObject({
       attempts: 1,
