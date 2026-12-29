@@ -1503,6 +1503,21 @@ export class FirstmateSeat {
     );
   }
 
+  /** A session opened without an account would keep retrying on the base runtime. */
+  retryAfterSignIn(accountId: string): void {
+    const { flagship, settings, inbox } = this.options;
+    const provider = this.boundSeat?.provider;
+    if (!flagship || !provider || this.boundLocal || this.localSeat || this.modelChanged) return;
+    if (flagship.providerOf(accountId) !== provider || flagship.pause(accountId)) return;
+    const bound = this.boundAccountId;
+    const target =
+      bound && flagship.providerOf(bound) ? bound : flagship.deriveForProvider(provider);
+    if (accountId !== target || settings.getFirstmateModel()?.provider !== provider) return;
+    this.reopenForRetry();
+    inbox.holds.retryNow(FIRSTMATE_RECIPIENT);
+    void this.host.drain();
+  }
+
   /**
    * A sign-in or sign-out is about to rewrite an account's store (W1 S9):
    * the seat stays off that account until the returned release, and a

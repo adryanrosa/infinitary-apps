@@ -1,0 +1,13 @@
+{
+  "entries": [
+    {
+      "id": "first-mate-retry-on-reconnect",
+      "kind": "fix",
+      "title": "Your first mate retries waiting messages when you sign back in",
+      "body": "After switching models, your first mate could keep waiting for the next retry even after you reconnected the account. It now picks up your messages on the reconnected account without waiting for that timer.",
+      "area": "firstmate",
+      "noPicture": "Only the timing and account used for the retry change. The sign-in controls and messages look the same.",
+      "provenance": { "origin": "change" }
+    }
+  ]
+}

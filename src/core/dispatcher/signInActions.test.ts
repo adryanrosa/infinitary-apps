@@ -6,11 +6,21 @@ import { PROTOCOL_VERSION } from "@shared/ipc";
 import { UNMANAGED } from "@shared/managedPolicy";
 import type { ComputerSignIns, DeviceSignInEvent } from "@shared/signIns";
 import { describe, expect, it, vi } from "vitest";
+import {
+  CLAUDE_MODEL,
+  CODEX_MODEL,
+  claudeLogin,
+  runtimeKind,
+  setupWithFlagship,
+} from "../../../tests/helpers/firstmateFlagship";
+import { fakeClockEachTest, tick } from "../../../tests/helpers/firstmateHarness";
 import { computerPortOf } from "../computers/computers";
+import type { HomeUpkeep } from "../computers/homeComputer";
 import type { CoreServices } from "../coreServices";
 import { DeviceSignIns } from "../devices/deviceSignIns";
 import { createCoreDispatcher } from "../dispatcher";
 import { SignInHost } from "../helper/signIns";
+import { FIRSTMATE_RECIPIENT } from "../storage/inboxStore";
 import { signInActionHandlers } from "./signInActions";
 
 const MINI: DeviceView = { id: "mini", kind: "work", name: "Mac mini", pairedAt: 1 };
@@ -110,7 +120,11 @@ function makeDeviceSignIns(changes: string[], inReach = true, reportsVersion = t
   return { signIns, asked, events };
 }
 
-function makeServices(deviceSignIns: DeviceSignIns, homeAccounts = [MINI_ACCOUNT]) {
+function makeServices(
+  deviceSignIns: DeviceSignIns,
+  homeAccounts = [MINI_ACCOUNT],
+  firstmate?: HomeUpkeep["firstmate"],
+) {
   const homeCalls: string[] = [];
   const vault = {
     customProfiles: () => {
@@ -242,7 +256,8 @@ function makeServices(deviceSignIns: DeviceSignIns, homeAccounts = [MINI_ACCOUNT
             setFirstmateAccount: () => {},
           },
           slots: { forgetProvider: () => {}, reconcile: () => {} },
-          firstmate: {
+          firstmate: firstmate ?? {
+            onAccountSignedIn: () => {},
             disconnectAccount: async () => {},
             boundAccount: () => null,
             isBusy: () => false,
@@ -271,6 +286,100 @@ function makeServices(deviceSignIns: DeviceSignIns, homeAccounts = [MINI_ACCOUNT
   } as unknown as CoreServices;
   return { services, homeCalls };
 }
+
+describe("first mate recovery after switching to Codex", () => {
+  fakeClockEachTest();
+
+  it.each(["sign-in", "add", "replace", "outage"] as const)(
+    "keeps the retry tied to the matching sign-in: %s",
+    async (action) => {
+      const limited = { ...MINI_ACCOUNT, id: "limited", useOn: ["project"] };
+      const previous = action === "replace" ? { ...MINI_ACCOUNT, id: "removed" } : MINI_ACCOUNT;
+      const t = setupWithFlagship({
+        accounts: [claudeLogin(), limited, ...(action === "add" ? [] : [previous])],
+        availableModels: [CLAUDE_MODEL, CODEX_MODEL],
+        claudeSeat: true,
+        seatsNameTheirModel: true,
+      });
+      t.settings.setFirstmateModel(CLAUDE_MODEL);
+      await t.agent.converse("hello");
+      t.sessions[0]?.emitTurnEnd("Hi");
+      t.sessions[0]?.resolveNextPrompt();
+      await tick();
+      await t.agent.applyModelSetting(CODEX_MODEL);
+      await tick();
+      const codex = t.sessions[1];
+      if (!codex) throw new Error("The model switch did not open Codex");
+      await t.agent.converse("keep these words");
+      codex.emitTurnFailed(
+        action === "outage" ? "Connection error." : "401 Unauthorized: invalid token",
+      );
+      codex.resolveNextPrompt();
+      await tick();
+      const effect = t.cards().find((card) => card.id === "card-fm-auth")?.actions[0]?.effect;
+      if (action !== "outage")
+        expect(effect).toEqual(
+          action === "add"
+            ? { kind: "open", target: "subscriptions" }
+            : { kind: "host", op: "restore-account", arg: previous.id },
+        );
+      expect(t.inbox.holds.outage(FIRSTMATE_RECIPIENT).failures).toBe(1);
+      const { signIns } = makeDeviceSignIns([]);
+      try {
+        const { services } = makeServices(signIns, [limited, MINI_ACCOUNT], t.agent);
+        const cancelled = signInActionHandlers(services, {
+          stoppable: async () => {
+            throw new Error("Cancelled");
+          },
+          reapplyCustomFile: () => {},
+        });
+        await expect(cancelled["inf:accounts:sign-in"](MINI_ACCOUNT.id)).rejects.toThrow(
+          "Cancelled",
+        );
+        const handlers = signInActionHandlers(services, {
+          stoppable: (run) =>
+            run({
+              prompt: async () => "",
+              notify: () => {},
+              openExternal: async () => {},
+              signal: new AbortController().signal,
+            }),
+          reapplyCustomFile: () => {},
+        });
+        await handlers["inf:accounts:sign-in"](limited.id);
+        await tick();
+        expect(t.sessions).toHaveLength(2);
+        if (action === "sign-in" || action === "outage")
+          await handlers["inf:accounts:sign-in"](MINI_ACCOUNT.id);
+        else {
+          if (action === "replace") {
+            t.accounts.splice(t.accounts.indexOf(previous), 1);
+            t.settings.setFirstmateAccount(null);
+          }
+          t.accounts.push(MINI_ACCOUNT);
+          await handlers["inf:accounts:add"](CODEX_MODEL.provider, "oauth");
+        }
+        await tick();
+        if (action === "outage") {
+          expect(t.sessions).toHaveLength(2);
+          expect(t.inbox.holds.outage(FIRSTMATE_RECIPIENT).failures).toBe(1);
+          return;
+        }
+        const retry = t.sessions[2];
+        expect(runtimeKind(t.specs[2])).toBe(`runtime-${MINI_ACCOUNT.id}`);
+        expect(retry?.prompts).toHaveLength(1);
+        expect(retry?.prompts[0]).toContain("keep these words");
+        retry?.emitTurnEnd("Done");
+        retry?.resolveNextPrompt();
+        await tick();
+        expect(t.inbox.allFor(FIRSTMATE_RECIPIENT)).toHaveLength(0);
+        expect(t.cards().some((card) => card.id === "card-fm-auth")).toBe(false);
+      } finally {
+        signIns.dispose();
+      }
+    },
+  );
+});
 
 describe("unified sign-in channels", () => {
   it("routes inf:accounts:*, inf:forges:* and custom actions to the home or target computer", async () => {

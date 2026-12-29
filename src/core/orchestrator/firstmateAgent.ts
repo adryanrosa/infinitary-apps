@@ -1103,6 +1103,12 @@ export class FirstmateAgent {
     return this.seat.recheckAllowance(options);
   }
 
+  /** A typed cut-off has its own way back through the pause ladder. */
+  onAccountSignedIn(accountId: string): void {
+    if (this.turn.failureKind !== "sign_in" || this.turn.cutOff || this.conversationBusy()) return;
+    this.seat.retryAfterSignIn(accountId);
+  }
+
   /** A sign-in or sign-out is about to rewrite an account's store (`FirstmateSeat.holdSeatFor`). */
   holdSeatFor(accountId: string): Promise<() => void> {
     return this.seat.holdSeatFor(accountId);
