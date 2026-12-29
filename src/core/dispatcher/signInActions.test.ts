@@ -341,6 +341,35 @@ describe("first mate recovery after switching providers", () => {
     };
   }
 
+  it.each(["idle", "busy"])(
+    "does not restore detached Codex when Claude cannot bind: %s",
+    async (when) => {
+      const t = setupWithFlagship({
+        accounts: [MINI_ACCOUNT, { ...claudeLogin(), useOn: ["project"] }],
+        availableModels: [CODEX_MODEL, CLAUDE_MODEL],
+        providerViews: () => [{ id: CLAUDE_MODEL.provider, authTypes: ["oauth"] }],
+        claudeSeat: true,
+        seatsNameTheirModel: true,
+      });
+      t.settings.setFirstmateModel(CODEX_MODEL);
+      await t.agent.converse("What changed?");
+      expect(runtimeKind(t.specs[0])).toBe(`runtime-${MINI_ACCOUNT.id}`);
+      if (when === "busy") await t.agent.applyModelSetting(CLAUDE_MODEL);
+      t.sessions[0]?.emitTurnEnd("The build passed.");
+      t.sessions[0]?.resolveNextPrompt();
+      await tick();
+      if (when === "idle") await t.agent.applyModelSetting(CLAUDE_MODEL);
+      else await t.agent.converse("Which changes need review?");
+      await tick();
+      const card = t.cards().find((entry) => entry.id === "card-fm-auth");
+      expect(card?.body).toContain("Claude");
+      expect(card?.actions.map((action) => action.effect)).toEqual([
+        { kind: "open", target: "subscriptions", addAccount: CLAUDE_MODEL.provider },
+        { kind: "open", target: "subscriptions" },
+      ]);
+    },
+  );
+
   it.each([CODEX_MODEL, grok])(
     "offers direct sign-in to $provider and keeps settings without a bound account",
     async (model) => {

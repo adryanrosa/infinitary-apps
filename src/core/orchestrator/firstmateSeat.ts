@@ -1645,7 +1645,7 @@ export class FirstmateSeat {
     // so the card would ask the captain for nothing; the feed line tells the cut.
     if (commandWaitedOn(message) !== undefined) return;
     if (isAuthFailureMessage(message) || message.includes("No signed-in model")) {
-      const account = this.seatAccount();
+      const account = this.session ? this.seatAccount() : this.attaching;
       const access = account ? this.options.flagship?.accessOf(account) : undefined;
       const provider = this.signInProvider(account);
       const addAccount =
@@ -1657,7 +1657,7 @@ export class FirstmateSeat {
       this.options.supervisor.cards.hostCards.addAuthDecisionCard(
         FIRSTMATE_SIGN_IN_CARD_ID,
         "firstmate",
-        this.signInCardBody(provider),
+        this.signInCardBody(provider, account),
         {
           account,
           access,
@@ -1692,8 +1692,7 @@ export class FirstmateSeat {
   }
 
   /** Never quote Pi's error: it includes terminal instructions and private paths. */
-  private signInCardBody(provider: string | undefined): string {
-    const account = this.seatAccount();
+  private signInCardBody(provider: string | undefined, account: string | undefined): string {
     const flagship = this.options.flagship;
     if (provider && isCustomApiProvider(provider)) {
       const label =
