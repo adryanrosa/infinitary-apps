@@ -1,3 +1,4 @@
+import type { Card } from "@shared/cards";
 import * as m from "@shared/i18n/messages.generated";
 import type React from "react";
 import { useLayoutEffect, useRef } from "react";
@@ -112,7 +113,7 @@ export type ResponseCardProps = {
    * Host chrome at the top right of the card's reading area, level with the
    * title's top and flush with its content edge: a merge card's risk chart
    * (design skill `components/cards/ResponseCard.prompt.md`, "The risk
-   * chart"). The title and the revised line give way by its `width` and the
+   * chart"). The title and its status lines give way by its `width` and the
    * gap; the body keeps clear of the rest of it with its own spacer.
    */
   aside?: { node: React.ReactNode; width: number; ref?: React.Ref<HTMLDivElement> };
@@ -148,8 +149,9 @@ export type ResponseCardProps = {
    * "Rewritten 14:02"; design skill `components/cards/ResponseCard.prompt.md`).
    */
   revised?: React.ReactNode;
+  pendingRevision?: Card["pendingRevision"];
   /**
-   * The "You asked" line under the title and the revised line: when the
+   * The "You asked" line under the title and its status lines: when the
    * captain sent the message the card is about and their words, the start
    * of a long message with a control that opens the rest (design skill
    * `components/cards/ResponseCard.prompt.md`, "The You asked line").
@@ -174,7 +176,7 @@ export type ResponseCardProps = {
    */
   footer?: React.ReactNode;
   /**
-   * Only the body: no head, title, revised line, actions or footer. A card
+   * Only the body: no head, title, status lines, actions or footer. A card
    * the stage prepares before it is shown draws its body at its final width;
    * the chrome joins around the same body when it is shown.
    */
@@ -307,6 +309,7 @@ export function ResponseCard({
   surface = true,
   headExtra,
   revised,
+  pendingRevision,
   asked,
   unsafeData,
   capture,
@@ -321,7 +324,7 @@ export function ResponseCard({
   // While the find field is open it stands where the meta line, the task's
   // key and the model chip were, so nothing under the head moves.
   const findField = useCardFindField();
-  // The title and the revised line give way to the chrome beside them.
+  // The title and its status lines give way to the chrome beside them.
   const asideRoom = aside ? `calc(20px + ${aside.width}px + var(--space-4))` : "20px";
   const middleRef = useRef<HTMLDivElement>(null);
   useScrolledUnder(middleRef);
@@ -540,7 +543,7 @@ export function ResponseCard({
           <div
             data-card-title=""
             style={{
-              order: 5,
+              order: 6,
               position: aside ? "relative" : undefined,
               padding: `10px ${asideRoom} 0 20px`,
               flexShrink: 0,
@@ -562,6 +565,25 @@ export function ResponseCard({
                 {aside.node}
               </div>
             )}
+          </div>
+        )}
+        {!bare && !chrome && pendingRevision && (
+          <div
+            role="status"
+            data-card-pending-revision=""
+            style={{
+              order: 5,
+              padding: `var(--space-1) ${asideRoom} 0 20px`,
+              flexShrink: 0,
+              fontSize: "var(--text-sm)",
+              color: "var(--fg-2)",
+            }}
+          >
+            {pendingRevision === "answer"
+              ? m.cardPendingRevisionAnswer()
+              : pendingRevision === "crewmate"
+                ? m.cardPendingRevisionCrewmate()
+                : m.cardPendingRevisionFirstmate()}
           </div>
         )}
         {!bare && !chrome && revised && (

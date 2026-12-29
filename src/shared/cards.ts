@@ -761,6 +761,8 @@ export const cardSchema = z.strictObject({
    * stored on the row and never an author's.
    */
   changes: cardChangesSchema.optional(),
+  /** Snapshot only: what a newer offer waits for while the stage still shows this one. */
+  pendingRevision: z.enum(["crewmate", "firstmate", "answer"]).optional(),
   /**
    * The captain's message the card is about, as they sent it, which the
    * chrome draws as the "You asked" line (INF-1610): read from the saved

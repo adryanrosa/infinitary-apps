@@ -40,6 +40,7 @@ import {
   threadLinesFor,
   withoutFileKinds,
 } from "./cardCompatibility";
+import { cardReadsFor } from "./viewHello";
 
 /** Intent: the approved desktop annotation must not break strict older desktop readers or leave phone replies blank. */
 function thread() {
@@ -1195,6 +1196,36 @@ describe("what a card file's bytes said it is", () => {
     const thread = { notes: [{ kind: "paragraph", excerpt: "The gauge reads 1.2 bar." }] };
     expect(withoutFileKinds(thread)).toBe(thread);
   });
+});
+
+it("sends a pending revision only to windows that can read it, on lists and replayed pushes", () => {
+  const shown = cardSchema.parse({
+    id: "card-t1-checks",
+    author: "crewmate",
+    taskId: "t1",
+    priority: 30,
+    title: "Review the checks",
+    meta: "now",
+    body: "<p>Check the queue.</p>",
+    actions: [],
+    status: "ready",
+    createdAt: 1,
+    offerId: "original",
+  });
+  const pending = { ...shown, pendingRevision: "crewmate" };
+  const entry = {
+    seq: 1,
+    channel: "inf:cards",
+    frame: JSON.stringify({ t: "push", seq: 1, channel: "inf:cards", payload: [pending] }),
+  };
+  for (const changes of [[], ["card-pending-revision"]]) {
+    const reads = cardReadsFor({ protocolVersion: "16.0.0", changes });
+    const schema = changes.length ? cardSchema : cardSchema.omit({ pendingRevision: true });
+    const pushed = JSON.parse(cardPushFor(entry, OWN_SPELLING, reads)).payload;
+    for (const cards of [legacyCardSnapshot([pending], reads), pushed]) {
+      expect(schema.array().parse(cards)).toEqual([changes.length ? pending : shown]);
+    }
+  }
 });
 
 // #656 (`card-app-note.md`): Infinitary's own notes carry `appNote` so no

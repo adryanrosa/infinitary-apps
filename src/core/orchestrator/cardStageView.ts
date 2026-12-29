@@ -11,6 +11,7 @@ import type { SeenMergeAct } from "../storage/taskRecords";
 import { cardAskedOf } from "../tasks/taskOrigin";
 import { cardEmitter } from "./cardEmit";
 import type { CardEvidence } from "./cardEvidence";
+import { writerOf } from "./cardPlace";
 import { cardHostMarks } from "./cardProjects";
 import type { CardServiceHost } from "./cardStackTypes";
 import { type CardStage, stagedVersion } from "./cardStage";
@@ -85,13 +86,26 @@ export class CardStageView {
       };
       const about = this.askedAbout(shown, asked);
       const theirs = this.host.theirMark?.(shown);
+      const pendingRevision = this.pendingRevision(shown);
       return {
         ...shown,
         ...(about ? { asked: about } : {}),
+        ...(pendingRevision ? { pendingRevision } : {}),
         ...cardHostMarks(this.host.tasks, shown),
         ...(theirs ? { theirs } : {}),
       };
     });
+  }
+
+  private pendingRevision(shown: Card): Card["pendingRevision"] {
+    const head = this.cards.get(shown.id);
+    // Re-emitting an identical card can hold the stage without making a new offer.
+    if (!head?.offerId || !shown.offerId || head.offerId === shown.offerId) return;
+    const hold = this.stage.of(head);
+    if (!hold.shown || hold.forChecks || hold.forCritique || hold.forMerge) return;
+    if (head.awaiting === "answer") return "answer";
+    const writer = writerOf(head, hold);
+    if (writer.kind !== "author") return writer.kind;
   }
 
   /** Accept only the released update actually drawn, never an old lifecycle or prepared successor. */
