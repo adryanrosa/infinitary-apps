@@ -117,7 +117,6 @@ export class HostCardStack {
     options?: Parameters<typeof authDecisionCard>[3],
   ): void {
     const previous = this.cards.get(id);
-    // The first mate keeps one thread across changes of account made in Settings.
     if (previous && id !== FIRSTMATE_SIGN_IN_CARD_ID) return;
     const next = authDecisionCard(id, meta, body, options);
     if (previous && JSON.stringify(previous.actions) === JSON.stringify(next.actions)) return;

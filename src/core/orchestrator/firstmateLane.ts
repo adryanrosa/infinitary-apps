@@ -126,7 +126,6 @@ export class FirstmateLane {
     this.startedAt = host.now();
   }
 
-  // A failure belongs to the attachment that saw it, not every row on the lane.
   private readonly signInRows = new Set<number>();
   private readonly signedIn = new Set<string>();
 
@@ -137,14 +136,12 @@ export class FirstmateLane {
 
   accountSignedIn(accountId: string): void {
     if (!this.host.running() && !this.signInRows.size) return;
-    // The prompt may still be settling. Its live words have no row until turnEnded.
     this.signedIn.add(accountId);
     void this.host.drain();
   }
 
   turnEnded(end?: TurnEnd, rows: { id: number }[] = [], parked: number[] = []): void {
     this.lastTurnEnd = this.host.now();
-    // Typed cut-offs have their own way back through the pause ladder.
     const auth = end?.failure?.reason === "sign_in" && !end.failure.cutOff;
     for (const { id } of rows) {
       if (auth) this.signInRows.add(id);

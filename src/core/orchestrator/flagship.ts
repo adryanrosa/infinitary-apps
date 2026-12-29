@@ -180,7 +180,6 @@ export class Flagship {
     return this.binder.bind(accountId, this.providerOf(accountId));
   }
 
-  /** A sign-in can check the next binding without pinning Auto or writing a move. */
   resolveAccountId(
     modelProvider: string | undefined,
     options: { preview?: boolean } = {},

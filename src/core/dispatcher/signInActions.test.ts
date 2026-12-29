@@ -297,7 +297,6 @@ function makeServices(
 
 describe("first mate recovery after switching to Codex", () => {
   fakeClockEachTest();
-  // A project-limited sibling cannot be picked automatically for the first mate.
   const limited = { ...MINI_ACCOUNT, id: "limited", useOn: ["project"] };
   const authError = "401 Unauthorized: invalid token";
 

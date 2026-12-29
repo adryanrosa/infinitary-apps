@@ -1503,7 +1503,6 @@ export class FirstmateSeat {
     );
   }
 
-  /** Clearing a pin leaves the old session attached until the next open. */
   matchesSignIn(accountId: string): boolean {
     const { flagship, settings } = this.options;
     const provider = this.boundSeat?.provider;
