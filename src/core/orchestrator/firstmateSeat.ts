@@ -1503,7 +1503,7 @@ export class FirstmateSeat {
     );
   }
 
-  /** An accountless or removed binding can only recover on the account a fresh attach would pick. */
+  /** Clearing a pin leaves the old session attached until the next open. */
   matchesSignIn(accountId: string): boolean {
     const { flagship, settings } = this.options;
     const provider = this.boundSeat?.provider;
@@ -1511,10 +1511,7 @@ export class FirstmateSeat {
       return false;
     if (settings.getFirstmateModel()?.provider !== provider || flagship.pause(accountId))
       return false;
-    const bound = this.boundAccountId;
-    const target =
-      bound && flagship.providerOf(bound) ? bound : flagship.deriveForProvider(provider);
-    return accountId === target && flagship.providerOf(accountId) === provider;
+    return flagship.resolveAccountId(provider, { preview: true }) === accountId;
   }
 
   /**

@@ -180,7 +180,11 @@ export class Flagship {
     return this.binder.bind(accountId, this.providerOf(accountId));
   }
 
-  resolveAccountId(modelProvider: string | undefined): string | undefined {
+  /** A sign-in can check the next binding without pinning Auto or writing a move. */
+  resolveAccountId(
+    modelProvider: string | undefined,
+    options: { preview?: boolean } = {},
+  ): string | undefined {
     const persisted = this.options.settings.getFirstmateAccount();
     if (persisted && this.isEligible(persisted) && this.providerOf(persisted) === modelProvider) {
       return persisted;
@@ -192,6 +196,7 @@ export class Flagship {
       return persisted && this.providerOf(persisted) === modelProvider ? persisted : undefined;
     }
     const derived = this.deriveForProvider(modelProvider);
+    if (derived && options.preview) return derived;
     if (derived) {
       this.options.settings.setFirstmateAccount(derived);
       this.record("derived", derived, [
@@ -208,7 +213,7 @@ export class Flagship {
       if (this.providerOf(persisted) === modelProvider && this.heldByFact(persisted)) {
         return persisted;
       }
-      this.options.settings.setFirstmateAccount(null);
+      if (!options.preview) this.options.settings.setFirstmateAccount(null);
     }
     // Nothing pinned can serve, but an account of the model's provider on
     // All projects is paused by a fact: the seat stands on it the same way,

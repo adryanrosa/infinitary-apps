@@ -147,7 +147,8 @@ A task lane has nowhere else to go, exactly as the first mate's lane has none.
   After a sign-in failure without a typed cut-off,
   signing back in to the first mate's account makes only the rows that failed authentication on that session due now (`LaneHolds.retryNow`),
   including a preflight that threw without counting a provider failure.
-  If the session had no account or its account was removed, connecting the account the selected provider would now pick does the same.
+  The sign-in must match the account a fresh session would use, including when the pin is cleared to Auto or the account was removed.
+  Checking that match does not change the pin.
   A sign-in that finishes during a turn waits until idle, when the session reopens on that account's runtime; the failure count stays until a turn succeeds.
   A model its account keeps refusing stops that retry too ("The first mate stuck on a refused model" below).
 

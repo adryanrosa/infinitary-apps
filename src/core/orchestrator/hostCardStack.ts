@@ -11,6 +11,7 @@ import {
   FIRSTMATE_PAUSE_CARD_IDS,
   FIRSTMATE_PICTURES_CARD_ID,
   FIRSTMATE_QUIET_CARD_ID,
+  FIRSTMATE_SIGN_IN_CARD_ID,
   type FirstmatePauseCard,
   firstmateFailureCard,
   firstmateMoveBackCard,
@@ -115,8 +116,15 @@ export class HostCardStack {
     body: string,
     options?: Parameters<typeof authDecisionCard>[3],
   ): void {
-    if (this.cards.has(id)) return;
-    this.put({ ...authDecisionCard(id, meta, body, options), createdAt: this.host.now() });
+    const previous = this.cards.get(id);
+    // The first mate keeps one thread across changes of account made in Settings.
+    if (previous && id !== FIRSTMATE_SIGN_IN_CARD_ID) return;
+    const next = authDecisionCard(id, meta, body, options);
+    if (previous && JSON.stringify(previous.actions) === JSON.stringify(next.actions)) return;
+    this.put(
+      { ...next, createdAt: previous?.createdAt ?? this.host.now() },
+      { revise: previous !== undefined },
+    );
   }
 
   /**

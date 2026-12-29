@@ -20,6 +20,7 @@ import type { CoreServices } from "../coreServices";
 import { DeviceSignIns } from "../devices/deviceSignIns";
 import { createCoreDispatcher } from "../dispatcher";
 import { SignInHost } from "../helper/signIns";
+import { CardStore } from "../storage/cardStore";
 import { FIRSTMATE_RECIPIENT, INBOX_GRACE_MS } from "../storage/inboxStore";
 import { accountHandlers } from "./accountHandlers";
 import { signInActionHandlers } from "./signInActions";
@@ -294,9 +295,9 @@ function makeServices(
   return { services, homeCalls };
 }
 
-// Issue #1675: switching away from Claude left the first mate silent even after reconnecting Codex.
 describe("first mate recovery after switching to Codex", () => {
   fakeClockEachTest();
+  // A project-limited sibling cannot be picked automatically for the first mate.
   const limited = { ...MINI_ACCOUNT, id: "limited", useOn: ["project"] };
   const authError = "401 Unauthorized: invalid token";
 
@@ -424,6 +425,71 @@ describe("first mate recovery after switching to Codex", () => {
       await tick();
       expect(t.sessions).toHaveLength(3);
       expect(retry?.prompts).toHaveLength(1);
+    },
+  );
+
+  it.each(["Auto", "pinned"])(
+    "retries only on the next binding with %s selected",
+    async (choice) => {
+      const t = await switched(MINI_ACCOUNT);
+      const sibling = { ...MINI_ACCOUNT, id: "personal", label: "Personal Codex" };
+      t.accounts.push(sibling);
+      t.setHeadroom(MINI_ACCOUNT.id, 10);
+      t.setHeadroom(sibling.id, 90);
+      await t.agent.converse("Summarize my open reviews");
+      t.codex.emitTurnFailed(authError);
+      t.codex.resolveNextPrompt();
+      await tick();
+      if (choice === "Auto") {
+        t.settings.setFirstmateAccount(null);
+        await t.agent.applyAccountSetting(MINI_ACCOUNT.id);
+      }
+      const waiting = t.rows();
+      const expected = choice === "Auto" ? sibling : MINI_ACCOUNT;
+      const other = choice === "Auto" ? MINI_ACCOUNT : sibling;
+      await t.handlers["inf:accounts:sign-in"](other.id);
+      await tick();
+      expect(t.sessions).toHaveLength(2);
+      expect(t.rows()).toEqual(waiting);
+      expect(t.settings.getFirstmateAccount()).toBe(choice === "Auto" ? null : MINI_ACCOUNT.id);
+      await t.handlers["inf:accounts:sign-in"](expected.id);
+      await tick();
+      expect(runtimeKind(t.specs[2])).toBe(`runtime-${expected.id}`);
+      expect(t.sessions[2]?.prompts).toHaveLength(1);
+      expect(t.sessions[2]?.prompts[0]).toContain("Summarize my open reviews");
+    },
+  );
+
+  it.each(["add", "replace"])(
+    "updates the open sign-in card after a failed retry: %s",
+    async (action) => {
+      const previous = { ...MINI_ACCOUNT, id: "removed" };
+      const t = await switched(action === "replace" ? previous : undefined);
+      await t.agent.converse("Review the latest build");
+      t.codex.emitTurnFailed(authError);
+      t.codex.resolveNextPrompt();
+      await tick();
+      const original = t.authCard();
+      if (!original) throw new Error("Expected a sign-in card");
+      if (action === "replace")
+        await accountHandlers(t.services)["inf:accounts:remove"](previous.id);
+      await t.handlers["inf:accounts:add"](CODEX_MODEL.provider, "oauth");
+      await tick();
+      const retry = t.sessions[2];
+      if (!retry) throw new Error("Expected a retry on the new account");
+      retry.emitTurnFailed(authError);
+      retry.resolveNextPrompt();
+      await tick();
+      expect(t.cards().filter((card) => card.id === original.id)).toHaveLength(1);
+      expect(t.authCard()?.createdAt).toBe(original.createdAt);
+      expect(t.authCard()?.actions[0]?.effect).toEqual({
+        kind: "host",
+        op: "restore-account",
+        arg: MINI_ACCOUNT.id,
+      });
+      expect(new CardStore(t.db).history(original.id)).toMatchObject([
+        { actions: original.actions },
+      ]);
     },
   );
 
