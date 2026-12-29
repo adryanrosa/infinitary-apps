@@ -1503,19 +1503,18 @@ export class FirstmateSeat {
     );
   }
 
-  /** A session opened without an account would keep retrying on the base runtime. */
-  retryAfterSignIn(accountId: string): void {
-    const { flagship, settings, inbox } = this.options;
+  /** An accountless or removed binding can only recover on the account a fresh attach would pick. */
+  matchesSignIn(accountId: string): boolean {
+    const { flagship, settings } = this.options;
     const provider = this.boundSeat?.provider;
-    if (!flagship || !provider || this.boundLocal || this.localSeat || this.modelChanged) return;
-    if (flagship.providerOf(accountId) !== provider || flagship.pause(accountId)) return;
+    if (!flagship || !provider || this.boundLocal || this.localSeat || this.choiceWaits())
+      return false;
+    if (settings.getFirstmateModel()?.provider !== provider || flagship.pause(accountId))
+      return false;
     const bound = this.boundAccountId;
     const target =
       bound && flagship.providerOf(bound) ? bound : flagship.deriveForProvider(provider);
-    if (accountId !== target || settings.getFirstmateModel()?.provider !== provider) return;
-    this.reopenForRetry();
-    inbox.holds.retryNow(FIRSTMATE_RECIPIENT);
-    void this.host.drain();
+    return accountId === target && flagship.providerOf(accountId) === provider;
   }
 
   /**
@@ -1652,29 +1651,23 @@ export class FirstmateSeat {
     if (isAuthFailureMessage(message) || message.includes("No signed-in model")) {
       const account = this.seatAccount();
       const access = account ? this.options.flagship?.accessOf(account) : undefined;
+      const provider = this.signInProvider(account);
       this.options.supervisor.cards.hostCards.addAuthDecisionCard(
         FIRSTMATE_SIGN_IN_CARD_ID,
         "firstmate",
-        this.signInCardBody(),
-        { ...(account ? { account } : {}), ...(access ? { access } : {}) },
+        this.signInCardBody(provider),
+        {
+          account,
+          access,
+          addAccount: !account && provider === "openai-codex" ? provider : undefined,
+        },
       );
       return;
     }
     this.raiseTurnFailureCard(formatFlagshipError(this.session?.modelRef(), message));
   }
 
-  /**
-   * The sign-in card's body, in product words from what the host knows - the
-   * seat's provider and connection - and never the failure's own text: Pi's
-   * adds its terminal sign-in instructions and paths into the app's files.
-   * The raw text stays on the turn's own records (its ask and decision
-   * rows). A crewmate's card says it the same way
-   * (`CrewServing.signInCardBody`): a custom connection is named, with the
-   * way to check it again, since a sign-in is not what it needs. With no
-   * provider to name, it lists the ones that can serve Firstmate.
-   */
-  private signInCardBody(): string {
-    const account = this.seatAccount();
+  private signInProvider(account?: string): string | undefined {
     const flagship = this.options.flagship;
     // The session's own provider while it knows one the app offers, else
     // the chosen model's - a Pi session whose custom connection has no
@@ -1689,11 +1682,17 @@ export class FirstmateSeat {
         ];
     // A provider whose catalog roles leave out the first mate, as
     // Antigravity's do, is never named: signing in again there cannot help.
-    const provider = candidates.find(
+    return candidates.find(
       (id) =>
         id !== undefined &&
         (isCustomApiProvider(id) || catalogEntry(id)?.roles.includes("firstmate") === true),
     );
+  }
+
+  /** Never quote Pi's error: it includes terminal instructions and private paths. */
+  private signInCardBody(provider: string | undefined): string {
+    const account = this.seatAccount();
+    const flagship = this.options.flagship;
     if (provider && isCustomApiProvider(provider)) {
       const label =
         account && flagship?.providerOf(account) === provider

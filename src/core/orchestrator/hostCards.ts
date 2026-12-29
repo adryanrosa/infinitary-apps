@@ -605,6 +605,7 @@ export function authDecisionCard(
   body: string,
   options?: {
     restoreAccountId?: string;
+    addAccount?: string;
     account?: string;
     taskId?: string;
     move?: { arg: string; modelName: string };
@@ -614,6 +615,7 @@ export function authDecisionCard(
 ): HostCard {
   const restoreAccountId = options?.restoreAccountId;
   const target = restoreAccountId ?? options?.account;
+  const addAccount = target || options?.move ? undefined : options?.addAccount;
   // A lapsed account's own card names that account and offers no move.
   const move = restoreAccountId ? undefined : options?.move;
   return hostCard({
@@ -638,6 +640,17 @@ export function authDecisionCard(
             },
           ]
         : []),
+      ...(addAccount
+        ? [
+            {
+              id: "sign-in",
+              label: m.settingsSubscriptionsSignIn(),
+              variant: "primary" as const,
+              default: true,
+              effect: { kind: "open" as const, target: "subscriptions" as const, addAccount },
+            },
+          ]
+        : []),
       target
         ? {
             id: "sign-in",
@@ -648,7 +661,7 @@ export function authDecisionCard(
         : {
             id: "open-settings",
             label: "Open settings",
-            variant: move ? "secondary" : "primary",
+            variant: move || addAccount ? "secondary" : "primary",
             // Sign-in lives on the Intelligence tab, so that is where the
             // card lands - never the General tab one click short of it.
             effect: { kind: "open", target: "subscriptions" },

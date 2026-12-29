@@ -4,9 +4,14 @@
       "id": "first-mate-retry-on-reconnect",
       "kind": "fix",
       "title": "Your first mate retries waiting messages when you sign back in",
-      "body": "After switching models, your first mate could keep waiting for the next retry even after you reconnected the account. It now picks up your messages on the reconnected account without waiting for that timer.",
+      "body": "If you switch to Codex without a connected account, you can now choose Sign in on the card. Once you reconnect, your first mate retries the messages that needed that account without waiting for the next scheduled attempt.",
       "area": "firstmate",
-      "noPicture": "Only the timing and account used for the retry change. The sign-in controls and messages look the same.",
+      "picture": {
+        "dark": "first-mate-retry-on-reconnect-dark.webp",
+        "light": "first-mate-retry-on-reconnect-light.webp",
+        "alt": "Your first mate asks you to sign in to Codex, with Sign in and Open settings side by side."
+      },
+      "noDocsSite": "The existing account setup steps stay the same; the sign-in card now leads directly to them.",
       "provenance": { "origin": "change" }
     }
   ]

@@ -1,5 +1,4 @@
 import type { Card } from "@shared/cards";
-import type { ClaudeAccessSource } from "@shared/claudeAccess";
 import type { CardServiceHost } from "./cardStackTypes";
 import { isWaitingSignInCard } from "./forgeSignInWaits";
 import {
@@ -114,13 +113,7 @@ export class HostCardStack {
     id: string,
     meta: string,
     body: string,
-    options?: {
-      restoreAccountId?: string;
-      account?: string;
-      taskId?: string;
-      move?: { arg: string; modelName: string };
-      access?: ClaudeAccessSource;
-    },
+    options?: Parameters<typeof authDecisionCard>[3],
   ): void {
     if (this.cards.has(id)) return;
     this.put({ ...authDecisionCard(id, meta, body, options), createdAt: this.host.now() });
