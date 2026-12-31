@@ -109,20 +109,31 @@ export class HostCardStack {
     this.takeDown(id, reason);
   }
 
-  /** An app-raised auth decision card (`authDecisionCard`). */
+  /**
+   * An app-raised auth decision card (`authDecisionCard`). One already up
+   * stays as it is, unless `reviseOnly` puts new words and actions on it in
+   * place, which never raises a card the captain has answered, or it is the
+   * first mate's own and its actions changed.
+   */
   addAuthDecisionCard(
     id: string,
     meta: string,
     body: string,
     options?: Parameters<typeof authDecisionCard>[3],
+    { reviseOnly = false }: { reviseOnly?: boolean } = {},
   ): void {
     const previous = this.cards.get(id);
-    if (previous && id !== FIRSTMATE_SIGN_IN_CARD_ID) return;
+    if (reviseOnly ? !previous : previous && id !== FIRSTMATE_SIGN_IN_CARD_ID) return;
     const next = authDecisionCard(id, meta, body, options);
-    if (previous && JSON.stringify(previous.actions) === JSON.stringify(next.actions)) return;
+    if (
+      !reviseOnly &&
+      previous &&
+      JSON.stringify(previous.actions) === JSON.stringify(next.actions)
+    )
+      return;
     this.put(
       { ...next, createdAt: previous?.createdAt ?? this.host.now() },
-      { revise: previous !== undefined },
+      { revise: !reviseOnly && previous !== undefined },
     );
   }
 
